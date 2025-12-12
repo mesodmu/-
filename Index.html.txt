@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>원소 카드게임 (1~20)</title>
+  <style>
+    :root{
+      --bg:#ffffff;
+      --text:#111;
+      --line:#e6e6e6;
+      --shadow: 0 6px 16px rgba(0,0,0,.12);
+      --radius: 14px;
+
+      --cell: clamp(28px, 5.2vw, 44px);
+      --gap: 6px;
+      --cardW: calc(var(--cell) * 2.2);
+      --cardH: calc(var(--cell) * 1.65);
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    header{
+      padding: 14px 14px 10px;
+      display:flex;
+      gap:10px;
+      align-items:center;
+      justify-content:space-between;
+      border-bottom:1px solid var(--line);
+      position: sticky;
+      top:0;
+      background: var(--bg);
+      z-index: 5;
+    }
+    header .title{ font-weight:800; font-size:15px; line-height:1.2; }
+    header .hint{ font-size:12px; opacity:.75; margin-top:4px; }
+    header .btns{ display:flex; gap:8px; flex-shrink:0; }
+
+    button{
+      border:1px solid var(--line);
+      background:#fff;
+      border-radius: 10px;
+      padding:10px 12px;
+      font-weight:800;
+      font-size: 13px;
+    }
+    button:active{ transform: scale(.98); }
+
+    .wrap{
+      padding: 12px 14px 18px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+
+    .board, .tray{
+      border:1px solid var(--line);
+      border-radius: 16px;
+      padding: 10px;
+      background:#fff;
+    }
+
+    .boardTop, .trayTop{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom:10px;
+      gap:10px;
+    }
+    .label{ font-weight:900; font-size:14px; }
+    .sub{ font-size:12px; opacity:.75; }
+
+    .grid{
+      position: relative;
+      width: 100%;
+      max-width: calc(var(--cell) * 18 + var(--gap) * 17 + 20px);
+      margin: 0 auto;
+      padding: 10px;
+      border-radius: 14px;
+      background:#fff;
+      border:1px dashed #efefef;
+      overflow:hidden;
+    }
+
+    .cells{
+      display:grid;
+      grid-template-columns: repeat(18, var(--cell));
+      grid-template-rows: repeat(7, var(--cell));
+      gap: var(--gap);
+      justify-content:center;
+      align-content:center;
+    }
+    .cell{
+      border:1px solid #f1f1f1;
+      border-radius: 8px;
+      background:#fff;
+    }
+
+    .cardsLayer{
+      position:absolute;
+      left:10px; top:10px; right:10px; bottom:10px;
+      pointer-events:none;
+    }
+
+    .pile{
+      position: relative;
+      height: clamp(240px, 36vh, 380px);
+      border-radius: 14px;
+      border:1px dashed #efefef;
+      background:#fff;
+      overflow:hidden;
+    }
+
+    .card{
+      position:absolute;
+      width: var(--cardW);
+      height: var(--cardH);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      border: 2px solid rgba(0,0,0,.08);
+      color: var(--text);
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      padding: 10px 12px;
+      touch-action: none;
+      pointer-events:auto;
+      cursor: grab;
+    }
+    .card:active{ cursor: grabbing; }
+    .card .num{
+      position:absolute; top:8px; right:10px;
+      font-weight:900; font-size:12px; opacity:.9;
+    }
+    .card .sym{
+      font-weight:900;
+      font-size: clamp(22px, 4.4vw, 30px);
+      letter-spacing:.5px;
+      line-height:1;
+    }
+    .card .kor{
+      position:absolute; bottom:8px; left:12px; right:12px;
+      text-align:center;
+      font-weight:900; font-size:12px; opacity:.95;
+      white-space: nowrap; overflow:hidden; text-overflow: ellipsis;
+    }
+
+    /* 같은 족끼리 같은 색(글씨는 검정) */
+    .g1  { background: #FFE6E6; }
+    .g2  { background: #FFF2CC; }
+    .g13 { background: #E8F7FF; }
+    .g14 { background: #E9FFE6; }
+    .g15 { background: #F1E8FF; }
+    .g16 { background: #FFEAF7; }
+    .g17 { background: #E6FFF6; }
+    .g18 { background: #EAEAEA; }
+
+    .dragging{
+      transform: scale(1.03);
+      z-index: 9999 !important;
+      filter: saturate(1.08);
+    }
+
+    /* 시작 화면 / 축하 화면 */
+    .overlay{
+      position: fixed;
+      inset: 0;
+      background: rgba(255,255,255,.92);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding: 24px;
+      z-index: 99999;
+    }
+    .panel{
+      width: min(520px, 92vw);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background:#fff;
+      padding: 18px 16px;
+      box-shadow: var(--shadow);
+      text-align:center;
+    }
+    .panel h1{
+      margin: 6px 0 8px;
+      font-size: 22px;
+      font-weight: 1000;
+      letter-spacing: -.2px;
+    }
+    .panel p{
+      margin: 0 0 14px;
+      font-size: 13px;
+      opacity: .8;
+      line-height: 1.45;
+    }
+    .panel .bigbtn{
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 1000;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="overlay" id="startOverlay">
+    <div class="panel">
+      <h1>원소 카드게임</h1>
+      <p>
+        1~20번 원소 카드를 드래그해서 배치 보드에 놓아보세요.<br/>
+        번호 순 + 같은 색(같은 족) 세로 정렬을 만들다 보면 주기율표가 완성됩니다.
+      </p>
+      <button class="bigbtn" id="startBtn">게임 시작</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="winOverlay" style="display:none;">
+    <div class="panel">
+      <h1>🎉 축하합니다!</h1>
+      <p>주기율표(1~20)를 정확한 위치에 모두 배치했어요.</p>
+      <button class="bigbtn" id="restartBtn">처음부터</button>
+    </div>
+  </div>
+
+  <header>
+    <div>
+      <div class="title">원소 카드게임 (1~20)</div>
+      <div class="hint">카드를 끌어 보드에 놓으면 가까운 칸에 “착”. 카드끼리도 가까우면 줄 맞춰 “착”.</div>
+    </div>
+    <div class="btns">
+      <button id="resetBtn">처음부터</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section class="board">
+      <div class="boardTop">
+        <div>
+          <div class="label">배치 보드</div>
+          <div class="sub">보드 위: 가까운 칸으로 스냅 / 카드끼리 가까우면 “줄 맞춤 자석”</div>
+        </div>
+        <div class="sub" id="status">0 / 20 배치됨</div>
+      </div>
+
+      <div class="grid" id="grid">
+        <div class="cells" id="cells"></div>
+        <div class="cardsLayer" id="cardsLayer"></div>
+      </div>
+    </section>
+
+    <section class="tray">
+      <div class="trayTop">
+        <div>
+          <div class="label">카드 더미</div>
+          <div class="sub">처음에는 무작위로 흩어져 있어요</div>
+        </div>
+      </div>
+      <div class="pile" id="pile"></div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  // 셀 표시(가이드)
+  const cellsEl = document.getElementById('cells');
+  for(let i=0;i<18*7;i++){
+    const d=document.createElement('div');
+    d.className='cell';
+    cellsEl.appendChild(d);
+  }
+
+  const pile = document.getElementById('pile');
+  const grid = document.getElementById('grid');
+  const cardsLayer = document.getElementById('cardsLayer');
+  const statusEl = document.getElementById('status');
+
+  const startOverlay = document.getElementById('startOverlay');
+  const winOverlay = document.getElementById('winOverlay');
+
+  const elements = [
+    {Z:1,  sym:'H',  kor:'수소',     group:1,  row:1, col:1},
+    {Z:2,  sym:'He', kor:'헬륨',     group:18, row:1, col:18},
+    {Z:3,  sym:'Li', kor:'리튬',     group:1,  row:2, col:1},
+    {Z:4,  sym:'Be', kor:'베릴륨',   group:2,  row:2, col:2},
+    {Z:5,  sym:'B',  kor:'붕소',     group:13, row:2, col:13},
+    {Z:6,  sym:'C',  kor:'탄소',     group:14, row:2, col:14},
+    {Z:7,  sym:'N',  kor:'질소',     group:15, row:2, col:15},
+    {Z:8,  sym:'O',  kor:'산소',     group:16, row:2, col:16},
+    {Z:9,  sym:'F',  kor:'플루오린', group:17, row:2, col:17},
+    {Z:10, sym:'Ne', kor:'네온',     group:18, row:2, col:18},
+    {Z:11, sym:'Na', kor:'나트륨',   group:1,  row:3, col:1},
+    {Z:12, sym:'Mg', kor:'마그네슘', group:2,  row:3, col:2},
+    {Z:13, sym:'Al', kor:'알루미늄', group:13, row:3, col:13},
+    {Z:14, sym:'Si', kor:'규소',     group:14, row:3, col:14},
+    {Z:15, sym:'P',  kor:'인',       group:15, row:3, col:15},
+    {Z:16, sym:'S',  kor:'황',       group:16, row:3, col:16},
+    {Z:17, sym:'Cl', kor:'염소',     group:17, row:3, col:17},
+    {Z:18, sym:'Ar', kor:'아르곤',   group:18, row:3, col:18},
+    {Z:19, sym:'K',  kor:'칼륨',     group:1,  row:4, col:1},
+    {Z:20, sym:'Ca', kor:'칼슘',     group:2,  row:4, col:2},
+  ];
+
+  function cssNum(name){
+    return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+  }
+
+  // 카드 생성
+  const cards = [];
+  for(const el of elements){
+    const card = document.createElement('div');
+    card.className = `card g${el.group}`;
+    card.dataset.z = el.Z;
+    card.dataset.group = el.group;
+    card.dataset.target = `${el.row},${el.col}`; // 정답 위치
+
+    card.innerHTML = `
+      <div class="num">${el.Z}</div>
+      <div class="sym">${el.sym}</div>
+      <div class="kor">${el.kor}</div>
+    `;
+    pile.appendChild(card);
+    cards.push(card);
+  }
+
+  // 무작위 배치
+  function shufflePile(){
+    const rect = pile.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    const cardW = cards[0].getBoundingClientRect().width;
+    const cardH = cards[0].getBoundingClientRect().height;
+
+    const order = [...cards].sort(() => Math.random() - 0.5);
+    order.forEach((card, i) => {
+      const x = Math.random() * (w - cardW - 12) + 6;
+      const y = Math.random() * (h - cardH - 12) + 6;
+      card.style.left = `${x}px`;
+      card.style.top  = `${y}px`;
+      card.style.zIndex = `${10 + i}`;
+      card.dataset.zone = 'pile';
+      card.dataset.snap = '';
+    });
+    updateStatus();
+  }
+
+  // 보드 스냅(가까운 칸)
+  function snapToBoard(card, clientX, clientY){
+    const gridRect = grid.getBoundingClientRect();
+    const innerPad = 10;
+    const cell = cssNum('--cell');
+    const gap  = cssNum('--gap');
+
+    const x = clientX - gridRect.left - innerPad;
+    const y = clientY - gridRect.top  - innerPad;
+
+    const totalW = cell*18 + gap*17;
+    const totalH = cell*7  + gap*6;
+    if(x < 0 || y < 0 || x > totalW || y > totalH) return null;
+
+    const col = Math.round(x / (cell + gap)) + 1;
+    const row = Math.round(y / (cell + gap)) + 1;
+
+    const c = Math.max(1, Math.min(18, col));
+    const r = Math.max(1, Math.min(7, row));
+
+    const sx = (c-1) * (cell + gap);
+    const sy = (r-1) * (cell + gap);
+
+    const cardRect = card.getBoundingClientRect();
+    const cardW = cardRect.width;
+    const cardH = cardRect.height;
+
+    const left = sx + (cell/2) - (cardW/2);
+    const top  = sy + (cell/2) - (cardH/2);
+    return {row:r, col:c, left, top};
+  }
+
+  // "자석 줄맞춤": 보드에 이미 있는 카드들과 가까우면 높이(top)를 맞춰 붙기
+  function magnetAlignOnBoard(card, proposedTop){
+    const threshold = 18; // 가까우면 붙는 거리(픽셀)
+    const others = cards.filter(c => c !== card && c.dataset.zone === 'board');
+
+    if(others.length === 0) return proposedTop;
+
+    // proposedTop과 가장 가까운 '행(top)'을 찾는다
+    let bestTop = proposedTop;
+    let bestDist = Infinity;
+
+    for(const o of others){
+      const ot = parseFloat(o.style.top || '0');
+      const dist = Math.abs(ot - proposedTop);
+      if(dist < bestDist){
+        bestDist = dist;
+        bestTop = ot;
+      }
+    }
+
+    // 충분히 가까우면 그 top으로 맞춘다(높이 정렬)
+    if(bestDist <= threshold) return bestTop;
+    return proposedTop;
+  }
+
+  function placeOnBoard(card, snap){
+    if(card.parentElement !== cardsLayer) cardsLayer.appendChild(card);
+
+    // 기본: 칸 스냅 위치
+    let top = snap.top;
+    // 추가: 카드끼리 자석 줄맞춤
+    top = magnetAlignOnBoard(card, top);
+
+    card.style.left = `${snap.left}px`;
+    card.style.top  = `${top}px`;
+    card.style.zIndex = `1000`;
+    card.dataset.zone = 'board';
+    card.dataset.snap = `${snap.row},${snap.col}`;
+
+    updateStatus();
+    checkWin();
+  }
+
+  function keepInPile(card){
+    if(card.parentElement !== pile){
+      pile.appendChild(card);
+      const pileRect = pile.getBoundingClientRect();
+      const cardRect = card.getBoundingClientRect();
+      const x = cardRect.left - pileRect.left;
+      const y = cardRect.top  - pileRect.top;
+      card.style.left = `${x}px`;
+      card.style.top  = `${y}px`;
+    }
+    card.dataset.zone = 'pile';
+    card.dataset.snap = '';
+    updateStatus();
+  }
+
+  function updateStatus(){
+    const placed = cards.filter(c => c.dataset.zone === 'board').length;
+    statusEl.textContent = `${placed} / 20 배치됨`;
+  }
+
+  // 정답 판정: 보드에 있고, snap(row,col)이 target(row,col)과 모두 일치
+  function checkWin(){
+    const allOnBoard = cards.every(c => c.dataset.zone === 'board');
+    if(!allOnBoard) return;
+
+    const allCorrect = cards.every(c => c.dataset.snap && c.dataset.snap === c.dataset.target);
+    if(allCorrect){
+      winOverlay.style.display = 'flex';
+    }
+  }
+
+  // 드래그(pointer)
+  let dragging = null;
+  let start = null;
+
+  function onPointerDown(e){
+    const card = e.currentTarget;
+    dragging = card;
+    card.classList.add('dragging');
+    card.setPointerCapture(e.pointerId);
+
+    const rect = card.getBoundingClientRect();
+    start = {
+      pointerId: e.pointerId,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top
+    };
+
+    document.body.appendChild(card);
+    card.style.left = `${e.clientX - start.offsetX}px`;
+    card.style.top  = `${e.clientY - start.offsetY}px`;
+  }
+
+  function onPointerMove(e){
+    if(!dragging || !start || e.pointerId !== start.pointerId) return;
+    dragging.style.left = `${e.clientX - start.offsetX}px`;
+    dragging.style.top  = `${e.clientY - start.offsetY}px`;
+  }
+
+  function onPointerUp(e){
+    if(!dragging || !start || e.pointerId !== start.pointerId) return;
+    const card = dragging;
+
+    card.classList.remove('dragging');
+    card.releasePointerCapture(e.pointerId);
+
+    const snap = snapToBoard(card, e.clientX, e.clientY);
+    if(snap) placeOnBoard(card, snap);
+    else keepInPile(card);
+
+    dragging = null;
+    start = null;
+  }
+
+  cards.forEach(card => {
+    card.addEventListener('pointerdown', onPointerDown, {passive:false});
+    card.addEventListener('pointermove', onPointerMove, {passive:false});
+    card.addEventListener('pointerup', onPointerUp, {passive:false});
+    card.addEventListener('pointercancel', onPointerUp, {passive:false});
+  });
+
+  // 처음부터(리셋)
+  function resetAll(){
+    winOverlay.style.display = 'none';
+    cards.forEach(c => keepInPile(c));
+    shufflePile();
+  }
+
+  document.getElementById('resetBtn').addEventListener('click', resetAll);
+  document.getElementById('restartBtn').addEventListener('click', () => {
+    resetAll();
+    startOverlay.style.display = 'flex';
+  });
+
+  // 시작 버튼
+  document.getElementById('startBtn').addEventListener('click', () => {
+    startOverlay.style.display = 'none';
+  });
+
+  // 초기
+  shufflePile();
+})();
+</script>
+</body>
+</html>
